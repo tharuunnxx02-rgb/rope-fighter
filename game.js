@@ -64,7 +64,9 @@
         { x: W / 2, y: 95, color: "#ffd166", activated: false, activeTimer: 0, scored: false },
         { x: 70, y: 310, color: "#c77dff", activated: false, activeTimer: 0, scored: false },
         { x: W - 70, y: 310, color: "#06d6a0", activated: false, activeTimer: 0, scored: false }
-      ]
+      ],
+      movingObstacles: [],
+      timedBarriers: []
     },
     2: {
       platforms: [
@@ -85,6 +87,14 @@
         { x: W / 2, y: 245, color: "#ff3b5c", activated: false, activeTimer: 0, scored: false },
         { x: 130, y: 255, color: "#2bd9fe", activated: false, activeTimer: 0, scored: false },
         { x: W - 130, y: 255, color: "#ffd166", activated: false, activeTimer: 0, scored: false }
+      ],
+      movingObstacles: [
+        { x: 260, y: 215, w: 32, h: 32, minX: 220, maxX: 420, vx: 1.1 },
+        { x: 700, y: 215, w: 32, h: 32, minX: 550, maxX: 750, vx: -1.1 }
+      ],
+      timedBarriers: [
+        { x: 290, y: 330, w: 12, h: 140, timer: 0, cycle: 220, activeLen: 110 },
+        { x: 698, y: 330, w: 12, h: 140, timer: 110, cycle: 220, activeLen: 110 }
       ]
     }
   };
@@ -92,6 +102,8 @@
   let platforms = arenaConfigs[1].platforms;
   let hazards = arenaConfigs[1].hazards;
   let anchors = arenaConfigs[1].anchors;
+  let movingObstacles = arenaConfigs[1].movingObstacles;
+  let timedBarriers = arenaConfigs[1].timedBarriers;
 
   // Lightweight Web Audio synth
   let audioCtx = null;
@@ -523,7 +535,11 @@
 
   function checkHazardHit(f, other) {
     if (f.hazardCooldown > 0) return;
-    for (const h of hazards) {
+    const allHazards = [...hazards, ...movingObstacles];
+    for (const b of timedBarriers) {
+      if (b.timer % b.cycle < b.activeLen) allHazards.push(b);
+    }
+    for (const h of allHazards) {
       if (
         f.x < h.x + h.w &&
         f.x + f.w > h.x &&
@@ -683,6 +699,14 @@
       }
     }
 
+    for (const m of movingObstacles) {
+      m.x += m.vx;
+      if (m.x <= m.minX || m.x + m.w >= m.maxX) m.vx *= -1;
+    }
+    for (const b of timedBarriers) {
+      b.timer = (b.timer + 1) % b.cycle;
+    }
+
     if (tutorialStep === 1 && activeAnchor) {
       tutorialStep = 2;
     }
@@ -801,6 +825,39 @@
         ctx.lineTo(h.x + (i + 1) * sw, h.y + h.h);
         ctx.closePath();
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Moving obstacles (Arena 2)
+    for (const m of movingObstacles) {
+      ctx.save();
+      ctx.fillStyle = "#ff9f1c";
+      ctx.strokeStyle = "#ffffff";
+      ctx.shadowColor = "#ff9f1c";
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(m.x, m.y, m.w, m.h, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Timed laser barriers (Arena 2)
+    for (const b of timedBarriers) {
+      const active = b.timer % b.cycle < b.activeLen;
+      ctx.save();
+      if (active) {
+        ctx.fillStyle = "rgba(255, 59, 92, 0.85)";
+        ctx.shadowColor = "#ff3b5c";
+        ctx.shadowBlur = 16;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      } else {
+        ctx.strokeStyle = "rgba(255, 59, 92, 0.3)";
+        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 2;
+        ctx.strokeRect(b.x + 2, b.y, b.w - 4, b.h);
       }
       ctx.restore();
     }
@@ -1026,6 +1083,8 @@
     platforms = arenaConfigs[currentArena].platforms;
     hazards = arenaConfigs[currentArena].hazards;
     anchors = arenaConfigs[currentArena].anchors;
+    movingObstacles = arenaConfigs[currentArena].movingObstacles;
+    timedBarriers = arenaConfigs[currentArena].timedBarriers;
     arenaBtn.textContent = `Arena ${currentArena}`;
     startMatch();
   });
