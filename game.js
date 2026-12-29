@@ -16,6 +16,7 @@
   const overlaySubtitle = document.getElementById("overlay-subtitle");
   const startBtn = document.getElementById("start-btn");
   const hudStartBtn = document.getElementById("hud-start-btn");
+  const restartBtn = document.getElementById("restart-btn");
   const tutorialBtn = document.getElementById("tutorial-btn");
   const arenaBtn = document.getElementById("arena-btn");
   const modeBtn = document.getElementById("mode-btn");
@@ -1073,8 +1074,21 @@
     requestAnimationFrame(loop);
   }
 
+  function restartCurrentLevel() {
+    for (const a of anchors) {
+      a.activated = false;
+      a.activeTimer = 0;
+      a.scored = false;
+    }
+    startRound();
+    canvas.focus?.();
+  }
+
   window.addEventListener("keydown", (e) => {
     keys[e.code] = true;
+    if (e.code === "KeyR") {
+      restartCurrentLevel();
+    }
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
       e.preventDefault();
     }
@@ -1122,6 +1136,7 @@
 
   startBtn.addEventListener("click", startGameLevel);
   hudStartBtn.addEventListener("click", startGameLevel);
+  restartBtn.addEventListener("click", restartCurrentLevel);
   tutorialBtn.addEventListener("click", () => {
     startTutorial();
     canvas.focus?.();
