@@ -10,6 +10,7 @@
   const p2RoundsEl = document.getElementById("p2-rounds");
   const p2LabelEl = document.getElementById("p2-label");
   const timerEl = document.getElementById("round-timer");
+  const scoreEl = document.getElementById("score-display");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
   const overlaySubtitle = document.getElementById("overlay-subtitle");
@@ -36,6 +37,7 @@
   let hitStop = 0;
   let activeAnchor = null;
   let tutorialStep = 0; // 0 = off, 1 = grapple challenge, 2 = activate target, 3 = complete
+  let score = 0;
 
   const keys = {};
   const particles = [];
@@ -53,11 +55,11 @@
     { x: 604, y: GROUND_Y - 16, w: 56, h: 16 }
   ];
   const anchors = [
-    { x: 70, y: 140, color: "#ff3b5c", activated: false, activeTimer: 0 },
-    { x: W - 70, y: 140, color: "#2bd9fe", activated: false, activeTimer: 0 },
-    { x: W / 2, y: 95, color: "#ffd166", activated: false, activeTimer: 0 },
-    { x: 70, y: 310, color: "#c77dff", activated: false, activeTimer: 0 },
-    { x: W - 70, y: 310, color: "#06d6a0", activated: false, activeTimer: 0 }
+    { x: 70, y: 140, color: "#ff3b5c", activated: false, activeTimer: 0, scored: false },
+    { x: W - 70, y: 140, color: "#2bd9fe", activated: false, activeTimer: 0, scored: false },
+    { x: W / 2, y: 95, color: "#ffd166", activated: false, activeTimer: 0, scored: false },
+    { x: 70, y: 310, color: "#c77dff", activated: false, activeTimer: 0, scored: false },
+    { x: W - 70, y: 310, color: "#06d6a0", activated: false, activeTimer: 0, scored: false }
   ];
 
   // Lightweight Web Audio synth
@@ -205,6 +207,7 @@
     p1RoundsEl.textContent = "●".repeat(p1.rounds) + "○".repeat(3 - p1.rounds);
     p2RoundsEl.textContent = "●".repeat(p2.rounds) + "○".repeat(3 - p2.rounds);
     timerEl.textContent = Math.ceil(roundTimer);
+    scoreEl.textContent = `SCORE: ${score}`;
   }
 
   function startRound() {
@@ -227,6 +230,8 @@
 
   function startMatch() {
     tutorialStep = 0;
+    score = 0;
+    for (const a of anchors) a.scored = false;
     p1.rounds = 0;
     p2.rounds = 0;
     startRound();
@@ -303,6 +308,11 @@
           if (Math.hypot(a.x - f.cx, a.y - f.cy) <= 210) {
             a.activated = true;
             a.activeTimer = 180;
+            if (!a.scored) {
+              a.scored = true;
+              score += 100;
+              updateHUD();
+            }
             spawnParticles(a.x, a.y, a.color, 12, 5);
             playSound("yank");
           }
