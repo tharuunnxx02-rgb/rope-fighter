@@ -17,6 +17,7 @@
   const startBtn = document.getElementById("start-btn");
   const hudStartBtn = document.getElementById("hud-start-btn");
   const tutorialBtn = document.getElementById("tutorial-btn");
+  const arenaBtn = document.getElementById("arena-btn");
   const modeBtn = document.getElementById("mode-btn");
   const muteBtn = document.getElementById("mute-btn");
 
@@ -38,29 +39,59 @@
   let activeAnchor = null;
   let tutorialStep = 0; // 0 = off, 1 = grapple challenge, 2 = activate target, 3 = complete
   let score = 0;
+  let currentArena = 1;
 
   const keys = {};
   const particles = [];
   const pulseRings = [];
-  const platforms = [
-    { x: 140, y: 360, w: 185, h: 16, color: "#ff3b5c", glow: "rgba(255, 59, 92, 0.55)" },
-    { x: 675, y: 360, w: 185, h: 16, color: "#2bd9fe", glow: "rgba(43, 217, 254, 0.55)" },
-    { x: 400, y: 265, w: 200, h: 16, color: "#ffd166", glow: "rgba(255, 209, 102, 0.55)" },
-    { x: 250, y: 180, w: 120, h: 14, color: "#c77dff", glow: "rgba(199, 125, 255, 0.55)" },
-    { x: 630, y: 180, w: 120, h: 14, color: "#06d6a0", glow: "rgba(6, 214, 160, 0.55)" }
-  ];
 
-  const hazards = [
-    { x: 340, y: GROUND_Y - 16, w: 56, h: 16 },
-    { x: 604, y: GROUND_Y - 16, w: 56, h: 16 }
-  ];
-  const anchors = [
-    { x: 70, y: 140, color: "#ff3b5c", activated: false, activeTimer: 0, scored: false },
-    { x: W - 70, y: 140, color: "#2bd9fe", activated: false, activeTimer: 0, scored: false },
-    { x: W / 2, y: 95, color: "#ffd166", activated: false, activeTimer: 0, scored: false },
-    { x: 70, y: 310, color: "#c77dff", activated: false, activeTimer: 0, scored: false },
-    { x: W - 70, y: 310, color: "#06d6a0", activated: false, activeTimer: 0, scored: false }
-  ];
+  const arenaConfigs = {
+    1: {
+      platforms: [
+        { x: 140, y: 360, w: 185, h: 16, color: "#ff3b5c", glow: "rgba(255, 59, 92, 0.55)" },
+        { x: 675, y: 360, w: 185, h: 16, color: "#2bd9fe", glow: "rgba(43, 217, 254, 0.55)" },
+        { x: 400, y: 265, w: 200, h: 16, color: "#ffd166", glow: "rgba(255, 209, 102, 0.55)" },
+        { x: 250, y: 180, w: 120, h: 14, color: "#c77dff", glow: "rgba(199, 125, 255, 0.55)" },
+        { x: 630, y: 180, w: 120, h: 14, color: "#06d6a0", glow: "rgba(6, 214, 160, 0.55)" }
+      ],
+      hazards: [
+        { x: 340, y: GROUND_Y - 16, w: 56, h: 16 },
+        { x: 604, y: GROUND_Y - 16, w: 56, h: 16 }
+      ],
+      anchors: [
+        { x: 70, y: 140, color: "#ff3b5c", activated: false, activeTimer: 0, scored: false },
+        { x: W - 70, y: 140, color: "#2bd9fe", activated: false, activeTimer: 0, scored: false },
+        { x: W / 2, y: 95, color: "#ffd166", activated: false, activeTimer: 0, scored: false },
+        { x: 70, y: 310, color: "#c77dff", activated: false, activeTimer: 0, scored: false },
+        { x: W - 70, y: 310, color: "#06d6a0", activated: false, activeTimer: 0, scored: false }
+      ]
+    },
+    2: {
+      platforms: [
+        { x: 80, y: 330, w: 150, h: 16, color: "#06d6a0", glow: "rgba(6, 214, 160, 0.55)" },
+        { x: 770, y: 330, w: 150, h: 16, color: "#06d6a0", glow: "rgba(6, 214, 160, 0.55)" },
+        { x: 310, y: 300, w: 130, h: 16, color: "#c77dff", glow: "rgba(199, 125, 255, 0.55)" },
+        { x: 560, y: 300, w: 130, h: 16, color: "#c77dff", glow: "rgba(199, 125, 255, 0.55)" },
+        { x: 425, y: 175, w: 150, h: 16, color: "#ffd166", glow: "rgba(255, 209, 102, 0.55)" }
+      ],
+      hazards: [
+        { x: 220, y: GROUND_Y - 16, w: 56, h: 16 },
+        { x: 472, y: GROUND_Y - 16, w: 56, h: 16 },
+        { x: 724, y: GROUND_Y - 16, w: 56, h: 16 }
+      ],
+      anchors: [
+        { x: 210, y: 120, color: "#06d6a0", activated: false, activeTimer: 0, scored: false },
+        { x: W - 210, y: 120, color: "#c77dff", activated: false, activeTimer: 0, scored: false },
+        { x: W / 2, y: 245, color: "#ff3b5c", activated: false, activeTimer: 0, scored: false },
+        { x: 130, y: 255, color: "#2bd9fe", activated: false, activeTimer: 0, scored: false },
+        { x: W - 130, y: 255, color: "#ffd166", activated: false, activeTimer: 0, scored: false }
+      ]
+    }
+  };
+
+  let platforms = arenaConfigs[1].platforms;
+  let hazards = arenaConfigs[1].hazards;
+  let anchors = arenaConfigs[1].anchors;
 
   // Lightweight Web Audio synth
   let audioCtx = null;
@@ -988,6 +1019,15 @@
   tutorialBtn.addEventListener("click", () => {
     startTutorial();
     canvas.focus?.();
+  });
+
+  arenaBtn.addEventListener("click", () => {
+    currentArena = currentArena === 1 ? 2 : 1;
+    platforms = arenaConfigs[currentArena].platforms;
+    hazards = arenaConfigs[currentArena].hazards;
+    anchors = arenaConfigs[currentArena].anchors;
+    arenaBtn.textContent = `Arena ${currentArena}`;
+    startMatch();
   });
 
   modeBtn.addEventListener("click", () => {
