@@ -40,6 +40,8 @@
   let tutorialStep = 0; // 0 = off, 1 = grapple challenge, 2 = activate target, 3 = complete
   let score = 0;
   let currentArena = 1;
+  let holdTimer = 0; // frames where 2+ targets are simultaneously activated in Arena 2
+  const HOLD_REQUIRED = 180; // 3 seconds at 60fps
 
   const keys = {};
   const particles = [];
@@ -258,6 +260,7 @@
     p2.reset(-1);
     initRope();
     roundTimer = 60;
+    holdTimer = 0;
     particles.length = 0;
     gameState = "playing";
     overlay.classList.add("hidden");
@@ -710,6 +713,23 @@
     if (tutorialStep === 1 && activeAnchor) {
       tutorialStep = 2;
     }
+
+    if (currentArena === 2) {
+      const activeCount = anchors.filter((a) => a.activated).length;
+      if (activeCount >= 2) {
+        holdTimer++;
+        if (holdTimer >= HOLD_REQUIRED) {
+          gameState = "matchOver";
+          playSound("ko");
+          overlayTitle.textContent = "LEVEL 2 COMPLETE!";
+          overlaySubtitle.textContent = `Targets held for 3s! Final Score: ${score}`;
+          startBtn.textContent = "PLAY AGAIN";
+          overlay.classList.remove("hidden");
+        }
+      } else {
+        holdTimer = 0;
+      }
+    }
   }
 
   function drawArena() {
@@ -990,6 +1010,35 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    if (currentArena === 2 && gameState === "playing") {
+      const pct = Math.min(1, holdTimer / HOLD_REQUIRED);
+      const barW = 280;
+      const barH = 18;
+      const bx = W / 2 - barW / 2;
+      const by = 18;
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 14, 23, 0.82)";
+      ctx.strokeStyle = "#06d6a0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, barW, barH, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      if (pct > 0) {
+        ctx.fillStyle = "#06d6a0";
+        ctx.beginPath();
+        ctx.roundRect(bx + 2, by + 2, (barW - 4) * pct, barH - 4, 6);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#eef2ff";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`HOLD 2 TARGETS: ${(holdTimer / 60).toFixed(1)}s / 3.0s`, W / 2, by + 13);
+      ctx.restore();
+    }
 
     if (tutorialStep > 0) {
       const msg =
