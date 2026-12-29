@@ -11,6 +11,8 @@
   const p2LabelEl = document.getElementById("p2-label");
   const timerEl = document.getElementById("round-timer");
   const scoreEl = document.getElementById("score-display");
+  const levelProgressEl = document.getElementById("level-progress");
+  const ropeStatusEl = document.getElementById("rope-status");
   const overlay = document.getElementById("overlay");
   const overlayTitle = document.getElementById("overlay-title");
   const overlaySubtitle = document.getElementById("overlay-subtitle");
@@ -108,16 +110,49 @@
   let movingObstacles = arenaConfigs[1].movingObstacles;
   let timedBarriers = arenaConfigs[1].timedBarriers;
 
-  // Lightweight Web Audio synth
+  // Lightweight Web Audio synth + Background Music
   let audioCtx = null;
-  function playSound(type) {
-    if (isMuted) return;
+  let bgmInterval = null;
+  let bgmStep = 0;
+
+  function ensureAudio() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
+      if (!AC) return false;
       audioCtx = new AC();
     }
     if (audioCtx.state === "suspended") audioCtx.resume();
+    return true;
+  }
+
+  function startBGM() {
+    if (isMuted || bgmInterval || !ensureAudio()) return;
+    const notes = [130.81, 164.81, 196.0, 220.0, 196.0, 164.81, 146.83, 196.0];
+    bgmInterval = setInterval(() => {
+      if (isMuted || gameState !== "playing" || !audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(notes[bgmStep % notes.length], audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.035, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.18);
+      bgmStep++;
+    }, 220);
+  }
+
+  function stopBGM() {
+    if (bgmInterval) {
+      clearInterval(bgmInterval);
+      bgmInterval = null;
+    }
+  }
+
+  function playSound(type) {
+    if (isMuted || !ensureAudio()) return;
 
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -165,6 +200,38 @@
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
       osc.start(now);
       osc.stop(now + 0.45);
+    } else if (type === "swing") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.14);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (type === "target") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.18);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } else if (type === "click") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(660, now);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+      osc.start(now);
+      osc.stop(now + 0.05);
+    } else if (type === "victory") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(554.37, now + 0.1);
+      osc.frequency.setValueAtTime(659.25, now + 0.2);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      osc.start(now);
+      osc.stop(now + 0.4);
     }
   }
 
@@ -253,7 +320,16 @@
     p1RoundsEl.textContent = "●".repeat(p1.rounds) + "○".repeat(3 - p1.rounds);
     p2RoundsEl.textContent = "●".repeat(p2.rounds) + "○".repeat(3 - p2.rounds);
     timerEl.textContent = Math.ceil(roundTimer);
-    scoreEl.textContent = `SCORE: ${score}`;
+    scoreEl.firstChild.textContent = `SCORE: ${score} • `;
+    levelProgressEl.textContent = `LEVEL ${currentArena} / 2`;
+    const dist = Math.hypot(p2.cx - p1.cx, p2.cy - p1.cy);
+    if (ropeStatusEl) {
+      ropeStatusEl.textContent = activeAnchor
+        ? "ROPE: GRAPPLING"
+        : dist > ROPE_MAX_LEN * 0.9
+        ? "ROPE: TAUT"
+        : "ROPE: READY";
+    }
   }
 
   function startRound() {
@@ -267,6 +343,7 @@
     gameState = "playing";
     overlay.classList.add("hidden");
     updateHUD();
+    startBGM();
   }
 
   function startTutorial() {
@@ -405,7 +482,7 @@
               updateHUD();
             }
             spawnParticles(a.x, a.y, a.color, 12, 5);
-            playSound("yank");
+            playSound("target");
           }
         }
       }
@@ -1159,8 +1236,9 @@
     }
     if (best) {
       activeAnchor = best;
-      playSound("yank");
+      playSound("swing");
       spawnParticles(best.x, best.y, best.color, 8, 4);
+      updateHUD();
     }
   });
 
@@ -1201,6 +1279,11 @@
   muteBtn.addEventListener("click", () => {
     isMuted = !isMuted;
     muteBtn.textContent = isMuted ? "SFX: OFF" : "SFX: ON";
+    if (isMuted) stopBGM();
+    else {
+      playSound("click");
+      if (gameState === "playing") startBGM();
+    }
   });
 
   initRope();
