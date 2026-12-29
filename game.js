@@ -12,6 +12,7 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlaySubtitle = document.getElementById("overlay-subtitle");
   const startBtn = document.getElementById("start-btn");
+  const hudStartBtn = document.getElementById("hud-start-btn");
   const modeBtn = document.getElementById("mode-btn");
   const muteBtn = document.getElementById("mute-btn");
 
@@ -679,16 +680,20 @@
     ctx.restore();
   }
 
-  function drawFighter(f) {
+  function drawFighter(f, label) {
     ctx.save();
     const drawColor = f.hitFlash > 0 ? "#ffffff" : f.color;
     ctx.shadowColor = f.glow;
     ctx.shadowBlur = 14;
     ctx.fillStyle = drawColor;
 
+    // Legs / feet
+    ctx.fillRect(f.x + 5, f.y + f.h - 10, 9, 10);
+    ctx.fillRect(f.x + f.w - 14, f.y + f.h - 10, 9, 10);
+
     // Body
     ctx.beginPath();
-    ctx.roundRect(f.x, f.y, f.w, f.h, 8);
+    ctx.roundRect(f.x, f.y, f.w, f.h - 8, 8);
     ctx.fill();
 
     // Headband / visor
@@ -696,6 +701,12 @@
     ctx.fillStyle = "#0b0e17";
     const eyeX = f.facing === 1 ? f.x + 18 : f.x + 4;
     ctx.fillRect(eyeX, f.y + 11, 12, 6);
+
+    // Player tag above character
+    ctx.fillStyle = "#eef2ff";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, f.cx, f.y - 8);
 
     // Attack slash arc
     if (f.attackTimer > 0) {
@@ -720,8 +731,8 @@
     ctx.clearRect(0, 0, W, H);
     drawArena();
     drawRope();
-    drawFighter(p1);
-    drawFighter(p2);
+    drawFighter(p1, "P1");
+    drawFighter(p2, isAI ? "CPU" : "P2");
 
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -753,10 +764,14 @@
     keys[e.code] = false;
   });
 
-  startBtn.addEventListener("click", () => {
-    if (gameState === "menu" || gameState === "matchOver") startMatch();
-    else if (gameState === "roundOver") startRound();
-  });
+  function startGameLevel() {
+    if (gameState === "roundOver") startRound();
+    else startMatch();
+    canvas.focus?.();
+  }
+
+  startBtn.addEventListener("click", startGameLevel);
+  hudStartBtn.addEventListener("click", startGameLevel);
 
   modeBtn.addEventListener("click", () => {
     isAI = !isAI;

@@ -161,6 +161,17 @@ body {
   border-color: #425587;
 }
 
+.start-hud-btn {
+  background: linear-gradient(135deg, var(--p1), #ff6b3d);
+  border-color: transparent;
+  color: #fff;
+}
+
+.start-hud-btn:hover {
+  background: linear-gradient(135deg, #ff5270, #ff7e55);
+  border-color: transparent;
+}
+
 .canvas-wrap {
   position: relative;
   width: min(1000px, 100%);
