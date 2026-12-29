@@ -310,3 +310,17 @@ kbd {
 .primary-btn:active {
   transform: translateY(0);
 }
+
+.hint-bar {
+  width: min(1000px, 100%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  background: rgba(19, 25, 40, 0.75);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px;
+}
