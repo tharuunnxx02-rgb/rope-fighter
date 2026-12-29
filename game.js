@@ -34,9 +34,19 @@
   const keys = {};
   const particles = [];
   const platforms = [
-    { x: 160, y: 350, w: 170, h: 14 },
-    { x: 670, y: 350, w: 170, h: 14 },
-    { x: 410, y: 265, w: 180, h: 14 }
+    { x: 140, y: 360, w: 185, h: 16, color: "#ff3b5c", glow: "rgba(255, 59, 92, 0.55)" },
+    { x: 675, y: 360, w: 185, h: 16, color: "#2bd9fe", glow: "rgba(43, 217, 254, 0.55)" },
+    { x: 400, y: 265, w: 200, h: 16, color: "#ffd166", glow: "rgba(255, 209, 102, 0.55)" },
+    { x: 250, y: 180, w: 120, h: 14, color: "#c77dff", glow: "rgba(199, 125, 255, 0.55)" },
+    { x: 630, y: 180, w: 120, h: 14, color: "#06d6a0", glow: "rgba(6, 214, 160, 0.55)" }
+  ];
+
+  const anchors = [
+    { x: 70, y: 140, color: "#ff3b5c" },
+    { x: W - 70, y: 140, color: "#2bd9fe" },
+    { x: W / 2, y: 95, color: "#ffd166" },
+    { x: 70, y: 310, color: "#c77dff" },
+    { x: W - 70, y: 310, color: "#06d6a0" }
   ];
 
   // Lightweight Web Audio synth
@@ -359,12 +369,14 @@
     }
 
     // Arena walls
-    if (f.x < 16) {
-      f.x = 16;
-      f.vx = Math.abs(f.vx) * 0.4;
-    } else if (f.x + f.w > W - 16) {
-      f.x = W - 16 - f.w;
-      f.vx = -Math.abs(f.vx) * 0.4;
+    if (f.x < 24) {
+      f.x = 24;
+      if (Math.abs(f.vx) > 3) spawnParticles(24, f.cy, "#ff3b5c", 6, 3);
+      f.vx = Math.abs(f.vx) * 0.55;
+    } else if (f.x + f.w > W - 24) {
+      f.x = W - 24 - f.w;
+      if (Math.abs(f.vx) > 3) spawnParticles(W - 24, f.cy, "#2bd9fe", 6, 3);
+      f.vx = -Math.abs(f.vx) * 0.55;
     }
   }
 
@@ -532,8 +544,18 @@
   }
 
   function drawArena() {
+    const t = performance.now() * 0.003;
+
+    // Colourful ambient backdrop glow
+    const bgGrad = ctx.createRadialGradient(W / 2, H * 0.35, 40, W / 2, H * 0.5, W * 0.65);
+    bgGrad.addColorStop(0, "rgba(43, 217, 254, 0.12)");
+    bgGrad.addColorStop(0.5, "rgba(199, 125, 255, 0.07)");
+    bgGrad.addColorStop(1, "rgba(11, 14, 23, 0)");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
     // Background grid
-    ctx.strokeStyle = "rgba(50, 68, 110, 0.22)";
+    ctx.strokeStyle = "rgba(80, 110, 180, 0.16)";
     ctx.lineWidth = 1;
     for (let x = 0; x < W; x += 50) {
       ctx.beginPath();
@@ -548,26 +570,92 @@
       ctx.stroke();
     }
 
-    // Platforms
-    for (const plat of platforms) {
-      ctx.fillStyle = "#1b2540";
-      ctx.strokeStyle = "#3a4d7c";
+    // Glowing anchor points
+    for (let i = 0; i < anchors.length; i++) {
+      const a = anchors[i];
+      const pulse = 0.7 + 0.3 * Math.sin(t * 2 + i * 1.3);
+      ctx.save();
+      ctx.strokeStyle = a.color;
       ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.35 * pulse;
       ctx.beginPath();
-      ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
-      ctx.fill();
+      ctx.arc(a.x, a.y, 18 + pulse * 6, 0, Math.PI * 2);
       ctx.stroke();
+
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = a.color;
+      ctx.shadowColor = a.color;
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
-    // Floor
-    ctx.fillStyle = "#131b2e";
-    ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
-    ctx.strokeStyle = "#3e548a";
+    // Colourful neon platforms
+    for (const plat of platforms) {
+      ctx.save();
+      ctx.fillStyle = "#161f36";
+      ctx.strokeStyle = plat.color;
+      ctx.shadowColor = plat.glow;
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      // Top highlight strip
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = plat.color;
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(plat.x + 6, plat.y + 2, plat.w - 12, 3);
+      ctx.restore();
+    }
+
+    // Left & Right neon walls
+    ctx.save();
+    ctx.fillStyle = "#141c30";
+    ctx.fillRect(0, 0, 24, GROUND_Y);
+    ctx.fillRect(W - 24, 0, 24, GROUND_Y);
+
+    ctx.strokeStyle = "#ff3b5c";
+    ctx.shadowColor = "#ff3b5c";
+    ctx.shadowBlur = 12;
     ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(24, 0);
+    ctx.lineTo(24, GROUND_Y);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#2bd9fe";
+    ctx.shadowColor = "#2bd9fe";
+    ctx.beginPath();
+    ctx.moveTo(W - 24, 0);
+    ctx.lineTo(W - 24, GROUND_Y);
+    ctx.stroke();
+    ctx.restore();
+
+    // Floor with neon trim
+    ctx.save();
+    ctx.fillStyle = "#101728";
+    ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+    const floorGrad = ctx.createLinearGradient(0, GROUND_Y, W, GROUND_Y);
+    floorGrad.addColorStop(0, "#ff3b5c");
+    floorGrad.addColorStop(0.5, "#ffd166");
+    floorGrad.addColorStop(1, "#2bd9fe");
+    ctx.strokeStyle = floorGrad;
+    ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(0, GROUND_Y);
     ctx.lineTo(W, GROUND_Y);
     ctx.stroke();
+    ctx.restore();
   }
 
   function drawRope() {
