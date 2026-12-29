@@ -4,6 +4,8 @@
 
   const p1HealthEl = document.getElementById("p1-health");
   const p2HealthEl = document.getElementById("p2-health");
+  const p1HeartsEl = document.getElementById("p1-hearts");
+  const p2HeartsEl = document.getElementById("p2-hearts");
   const p1RoundsEl = document.getElementById("p1-rounds");
   const p2RoundsEl = document.getElementById("p2-rounds");
   const p2LabelEl = document.getElementById("p2-label");
@@ -44,6 +46,10 @@
     { x: 630, y: 180, w: 120, h: 14, color: "#06d6a0", glow: "rgba(6, 214, 160, 0.55)" }
   ];
 
+  const hazards = [
+    { x: 340, y: GROUND_Y - 16, w: 56, h: 16 },
+    { x: 604, y: GROUND_Y - 16, w: 56, h: 16 }
+  ];
   const anchors = [
     { x: 70, y: 140, color: "#ff3b5c", activated: false, activeTimer: 0 },
     { x: W - 70, y: 140, color: "#2bd9fe", activated: false, activeTimer: 0 },
@@ -130,6 +136,8 @@
       this.vy = 0;
       this.facing = facing;
       this.hp = 100;
+      this.hearts = 3;
+      this.hazardCooldown = 0;
       this.onGround = false;
       this.attackTimer = 0;
       this.attackCooldown = 0;
@@ -190,6 +198,8 @@
   function updateHUD() {
     p1HealthEl.style.width = `${Math.max(0, p1.hp)}%`;
     p2HealthEl.style.width = `${Math.max(0, p2.hp)}%`;
+    p1HeartsEl.textContent = "♥".repeat(p1.hearts) + "♡".repeat(3 - p1.hearts);
+    p2HeartsEl.textContent = "♥".repeat(p2.hearts) + "♡".repeat(3 - p2.hearts);
     p1RoundsEl.textContent = "●".repeat(p1.rounds) + "○".repeat(3 - p1.rounds);
     p2RoundsEl.textContent = "●".repeat(p2.rounds) + "○".repeat(3 - p2.rounds);
     timerEl.textContent = Math.ceil(roundTimer);
@@ -356,6 +366,7 @@
     if (f.yankCooldown > 0) f.yankCooldown--;
     if (f.hitFlash > 0) f.hitFlash--;
     if (f.stunTimer > 0) f.stunTimer--;
+    if (f.hazardCooldown > 0) f.hazardCooldown--;
 
     f.vy += GRAVITY;
     f.x += f.vx;
@@ -455,6 +466,32 @@
           b.x -= rx * diff * 0.5;
           b.y -= ry * diff * 0.5;
         }
+      }
+    }
+  }
+
+  function checkHazardHit(f, other) {
+    if (f.hazardCooldown > 0) return;
+    for (const h of hazards) {
+      if (
+        f.x < h.x + h.w &&
+        f.x + f.w > h.x &&
+        f.y < h.y + h.h &&
+        f.y + f.h > h.y
+      ) {
+        f.hearts = Math.max(0, f.hearts - 1);
+        f.hazardCooldown = 60;
+        f.hitFlash = 14;
+        f.vy = -8.5;
+        f.vx = f.cx < h.x + h.w / 2 ? -6 : 6;
+        triggerShake(7, 12);
+        playSound("hit");
+        spawnParticles(f.cx, f.y + f.h, "#ff3b5c", 14, 5);
+        updateHUD();
+        if (f.hearts <= 0) {
+          endRound(other);
+        }
+        break;
       }
     }
   }
@@ -560,6 +597,8 @@
 
     checkAttackHit(p1, p2);
     checkAttackHit(p2, p1);
+    checkHazardHit(p1, p2);
+    checkHazardHit(p2, p1);
 
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -682,6 +721,25 @@
     ctx.lineTo(W - 24, GROUND_Y);
     ctx.stroke();
     ctx.restore();
+
+    // Static neon spike hazards
+    for (const h of hazards) {
+      ctx.save();
+      ctx.fillStyle = "#ff3b5c";
+      ctx.shadowColor = "#ff3b5c";
+      ctx.shadowBlur = 12;
+      const spikes = 4;
+      const sw = h.w / spikes;
+      for (let i = 0; i < spikes; i++) {
+        ctx.beginPath();
+        ctx.moveTo(h.x + i * sw, h.y + h.h);
+        ctx.lineTo(h.x + i * sw + sw / 2, h.y);
+        ctx.lineTo(h.x + (i + 1) * sw, h.y + h.h);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Floor with neon trim
     ctx.save();
