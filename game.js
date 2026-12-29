@@ -560,9 +560,12 @@
     if (roundTimer <= 0) {
       roundTimer = 0;
       updateHUD();
-      if (p1.hp > p2.hp) endRound(p1);
-      else if (p2.hp > p1.hp) endRound(p2);
-      else endRound(null);
+      gameState = "matchOver";
+      playSound("ko");
+      overlayTitle.textContent = "GAME OVER";
+      overlaySubtitle.textContent = `Time's up! Final Score: ${score}`;
+      startBtn.textContent = "PLAY AGAIN";
+      overlay.classList.remove("hidden");
       return;
     }
     timerEl.textContent = Math.ceil(roundTimer);
