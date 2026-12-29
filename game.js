@@ -35,6 +35,7 @@
 
   const keys = {};
   const particles = [];
+  const pulseRings = [];
   const platforms = [
     { x: 140, y: 360, w: 185, h: 16, color: "#ff3b5c", glow: "rgba(255, 59, 92, 0.55)" },
     { x: 675, y: 360, w: 185, h: 16, color: "#2bd9fe", glow: "rgba(43, 217, 254, 0.55)" },
@@ -44,11 +45,11 @@
   ];
 
   const anchors = [
-    { x: 70, y: 140, color: "#ff3b5c" },
-    { x: W - 70, y: 140, color: "#2bd9fe" },
-    { x: W / 2, y: 95, color: "#ffd166" },
-    { x: 70, y: 310, color: "#c77dff" },
-    { x: W - 70, y: 310, color: "#06d6a0" }
+    { x: 70, y: 140, color: "#ff3b5c", activated: false, activeTimer: 0 },
+    { x: W - 70, y: 140, color: "#2bd9fe", activated: false, activeTimer: 0 },
+    { x: W / 2, y: 95, color: "#ffd166", activated: false, activeTimer: 0 },
+    { x: 70, y: 310, color: "#c77dff", activated: false, activeTimer: 0 },
+    { x: W - 70, y: 310, color: "#06d6a0", activated: false, activeTimer: 0 }
   ];
 
   // Lightweight Web Audio synth
@@ -276,6 +277,17 @@
       f.attackTimer = 12;
       f.attackCooldown = 24;
       f.attackHit = false;
+      if (f === p1) {
+        pulseRings.push({ x: f.cx, y: f.cy, radius: 14, maxRadius: 210, life: 20, color: "#ffd166" });
+        for (const a of anchors) {
+          if (Math.hypot(a.x - f.cx, a.y - f.cy) <= 210) {
+            a.activated = true;
+            a.activeTimer = 180;
+            spawnParticles(a.x, a.y, a.color, 12, 5);
+            playSound("yank");
+          }
+        }
+      }
     }
 
     if (keys[controls.yank] && f.yankCooldown <= 0) {
@@ -557,6 +569,20 @@
       p.life--;
       if (p.life <= 0) particles.splice(i, 1);
     }
+
+    for (let i = pulseRings.length - 1; i >= 0; i--) {
+      const r = pulseRings[i];
+      r.radius += (r.maxRadius - r.radius) * 0.22;
+      r.life--;
+      if (r.life <= 0) pulseRings.splice(i, 1);
+    }
+
+    for (const a of anchors) {
+      if (a.activeTimer > 0) {
+        a.activeTimer--;
+        if (a.activeTimer === 0) a.activated = false;
+      }
+    }
   }
 
   function drawArena() {
@@ -586,29 +612,29 @@
       ctx.stroke();
     }
 
-    // Glowing anchor points
+    // Glowing anchor points / targets
     for (let i = 0; i < anchors.length; i++) {
       const a = anchors[i];
       const pulse = 0.7 + 0.3 * Math.sin(t * 2 + i * 1.3);
       ctx.save();
-      ctx.strokeStyle = a.color;
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.35 * pulse;
+      ctx.strokeStyle = a.activated ? "#ffffff" : a.color;
+      ctx.lineWidth = a.activated ? 3 : 2;
+      ctx.globalAlpha = a.activated ? 0.85 : 0.35 * pulse;
       ctx.beginPath();
-      ctx.arc(a.x, a.y, 18 + pulse * 6, 0, Math.PI * 2);
+      ctx.arc(a.x, a.y, (a.activated ? 24 : 18) + pulse * 6, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.globalAlpha = 0.95;
       ctx.fillStyle = a.color;
       ctx.shadowColor = a.color;
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = a.activated ? 26 : 16;
       ctx.beginPath();
-      ctx.arc(a.x, a.y, 7, 0, Math.PI * 2);
+      ctx.arc(a.x, a.y, a.activated ? 10 : 7, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(a.x, a.y, 2.5, 0, Math.PI * 2);
+      ctx.arc(a.x, a.y, a.activated ? 4 : 2.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -763,6 +789,19 @@
     drawRope();
     drawFighter(p1, "P1");
     drawFighter(p2, isAI ? "CPU" : "P2");
+
+    for (const r of pulseRings) {
+      ctx.save();
+      ctx.globalAlpha = r.life / 20;
+      ctx.strokeStyle = r.color;
+      ctx.shadowColor = r.color;
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
