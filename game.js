@@ -31,6 +31,7 @@
   let shakeTime = 0;
   let shakeIntensity = 0;
   let hitStop = 0;
+  let activeAnchor = null;
 
   const keys = {};
   const particles = [];
@@ -530,6 +531,19 @@
 
     updateFighterPhysics(p1);
     updateFighterPhysics(p2);
+
+    // Grapple rope pull toward active anchor while mouse button is held
+    if (activeAnchor) {
+      const dx = activeAnchor.x - p1.cx;
+      const dy = activeAnchor.y - p1.cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const pullForce = 1.15;
+      p1.vx += (dx / dist) * pullForce;
+      p1.vy += (dy / dist) * pullForce;
+      p1.vx *= 0.985;
+      p1.vy *= 0.985;
+    }
+
     applyRopeConstraint();
 
     checkAttackHit(p1, p2);
@@ -731,6 +745,21 @@
 
     ctx.clearRect(0, 0, W, H);
     drawArena();
+
+    // Draw grapple rope to active anchor
+    if (activeAnchor) {
+      ctx.save();
+      ctx.strokeStyle = activeAnchor.color;
+      ctx.shadowColor = activeAnchor.color;
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(p1.cx, p1.cy);
+      ctx.lineTo(activeAnchor.x, activeAnchor.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     drawRope();
     drawFighter(p1, "P1");
     drawFighter(p2, isAI ? "CPU" : "P2");
@@ -763,6 +792,36 @@
 
   window.addEventListener("keyup", (e) => {
     keys[e.code] = false;
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (gameState !== "playing") return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = ((e.clientX - rect.left) / rect.width) * W;
+    const my = ((e.clientY - rect.top) / rect.height) * H;
+
+    let best = null;
+    let bestDist = Infinity;
+    for (const a of anchors) {
+      const d = Math.hypot(a.x - mx, a.y - my);
+      if (d < bestDist) {
+        bestDist = d;
+        best = a;
+      }
+    }
+    if (best) {
+      activeAnchor = best;
+      playSound("yank");
+      spawnParticles(best.x, best.y, best.color, 8, 4);
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    activeAnchor = null;
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    activeAnchor = null;
   });
 
   function startGameLevel() {
