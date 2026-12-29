@@ -242,10 +242,13 @@
     if (f.stunTimer > 0) return;
 
     const moveSpeed = f.dashTimer > 0 ? 11.5 : 4.9;
-    if (keys[controls.left]) {
+    const goLeft = keys[controls.left] || (controls.altLeft && keys[controls.altLeft]);
+    const goRight = keys[controls.right] || (controls.altRight && keys[controls.altRight]);
+
+    if (goLeft) {
       f.vx = -moveSpeed;
       f.facing = -1;
-    } else if (keys[controls.right]) {
+    } else if (goRight) {
       f.vx = moveSpeed;
       f.facing = 1;
     } else {
@@ -496,6 +499,8 @@
     handleFighterInput(p1, {
       left: "KeyA",
       right: "KeyD",
+      altLeft: isAI ? "ArrowLeft" : null,
+      altRight: isAI ? "ArrowRight" : null,
       jump: "KeyW",
       yank: "KeyS",
       attack: "KeyF",
