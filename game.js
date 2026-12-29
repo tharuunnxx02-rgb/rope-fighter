@@ -1,0 +1,688 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const p1HealthEl = document.getElementById("p1-health");
+  const p2HealthEl = document.getElementById("p2-health");
+  const p1RoundsEl = document.getElementById("p1-rounds");
+  const p2RoundsEl = document.getElementById("p2-rounds");
+  const p2LabelEl = document.getElementById("p2-label");
+  const timerEl = document.getElementById("round-timer");
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlaySubtitle = document.getElementById("overlay-subtitle");
+  const startBtn = document.getElementById("start-btn");
+  const modeBtn = document.getElementById("mode-btn");
+  const muteBtn = document.getElementById("mute-btn");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const GROUND_Y = 470;
+  const GRAVITY = 0.62;
+  const ROPE_SEGMENTS = 18;
+  const ROPE_MAX_LEN = 290;
+
+  let isAI = true;
+  let isMuted = false;
+  let gameState = "menu"; // "menu" | "playing" | "roundOver" | "matchOver"
+  let roundTimer = 60;
+  let lastTime = 0;
+  let shakeTime = 0;
+  let shakeIntensity = 0;
+  let hitStop = 0;
+
+  const keys = {};
+  const particles = [];
+  const platforms = [
+    { x: 160, y: 350, w: 170, h: 14 },
+    { x: 670, y: 350, w: 170, h: 14 },
+    { x: 410, y: 265, w: 180, h: 14 }
+  ];
+
+  // Lightweight Web Audio synth
+  let audioCtx = null;
+  function playSound(type) {
+    if (isMuted) return;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+
+    if (type === "jump") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(480, now + 0.11);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (type === "hit") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.14);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (type === "yank") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.16);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } else if (type === "dash") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.09);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } else if (type === "ko") {
+      osc.type = "square";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.45);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.start(now);
+      osc.stop(now + 0.45);
+    }
+  }
+
+  class Fighter {
+    constructor(x, color, glow, facing) {
+      this.spawnX = x;
+      this.color = color;
+      this.glow = glow;
+      this.w = 34;
+      this.h = 54;
+      this.rounds = 0;
+      this.reset(facing);
+    }
+
+    reset(facing) {
+      this.x = this.spawnX;
+      this.y = GROUND_Y - this.h;
+      this.vx = 0;
+      this.vy = 0;
+      this.facing = facing;
+      this.hp = 100;
+      this.onGround = false;
+      this.attackTimer = 0;
+      this.attackCooldown = 0;
+      this.attackHit = false;
+      this.dashTimer = 0;
+      this.dashCooldown = 0;
+      this.yankCooldown = 0;
+      this.hitFlash = 0;
+      this.stunTimer = 0;
+    }
+
+    get cx() {
+      return this.x + this.w / 2;
+    }
+
+    get cy() {
+      return this.y + this.h / 2;
+    }
+  }
+
+  const p1 = new Fighter(240, "#ff3b5c", "rgba(255, 59, 92, 0.55)", 1);
+  const p2 = new Fighter(W - 274, "#2bd9fe", "rgba(43, 217, 254, 0.55)", -1);
+
+  // Verlet rope nodes
+  const ropeNodes = [];
+  function initRope() {
+    ropeNodes.length = 0;
+    for (let i = 0; i <= ROPE_SEGMENTS; i++) {
+      const t = i / ROPE_SEGMENTS;
+      const x = p1.cx + (p2.cx - p1.cx) * t;
+      const y = p1.cy + (p2.cy - p1.cy) * t;
+      ropeNodes.push({ x, y, oldX: x, oldY: y });
+    }
+  }
+
+  function spawnParticles(x, y, color, count = 12, speed = 5) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const mag = (0.3 + Math.random() * 0.7) * speed;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * mag,
+        vy: Math.sin(angle) * mag - 1,
+        life: 18 + Math.random() * 14,
+        maxLife: 32,
+        color,
+        size: 2 + Math.random() * 3
+      });
+    }
+  }
+
+  function triggerShake(intensity, duration) {
+    shakeIntensity = intensity;
+    shakeTime = duration;
+  }
+
+  function updateHUD() {
+    p1HealthEl.style.width = `${Math.max(0, p1.hp)}%`;
+    p2HealthEl.style.width = `${Math.max(0, p2.hp)}%`;
+    p1RoundsEl.textContent = "●".repeat(p1.rounds) + "○".repeat(3 - p1.rounds);
+    p2RoundsEl.textContent = "●".repeat(p2.rounds) + "○".repeat(3 - p2.rounds);
+    timerEl.textContent = Math.ceil(roundTimer);
+  }
+
+  function startRound() {
+    p1.reset(1);
+    p2.reset(-1);
+    initRope();
+    roundTimer = 60;
+    particles.length = 0;
+    gameState = "playing";
+    overlay.classList.add("hidden");
+    updateHUD();
+  }
+
+  function startMatch() {
+    p1.rounds = 0;
+    p2.rounds = 0;
+    startRound();
+  }
+
+  function endRound(winner) {
+    if (gameState !== "playing") return;
+    gameState = "roundOver";
+    playSound("ko");
+    triggerShake(10, 22);
+
+    if (winner === p1) p1.rounds++;
+    else if (winner === p2) p2.rounds++;
+    updateHUD();
+
+    if (p1.rounds >= 3 || p2.rounds >= 3) {
+      gameState = "matchOver";
+      const winName = p1.rounds >= 3 ? "PLAYER 1 WINS!" : isAI ? "CPU WINS!" : "PLAYER 2 WINS!";
+      overlayTitle.textContent = winName;
+      overlaySubtitle.textContent = "Press the button below to run it back.";
+      startBtn.textContent = "PLAY AGAIN";
+      overlay.classList.remove("hidden");
+    } else {
+      overlayTitle.textContent = winner === p1 ? "P1 TAKES THE ROUND!" : winner === p2 ? (isAI ? "CPU TAKES THE ROUND!" : "P2 TAKES THE ROUND!") : "TIME UP!";
+      overlaySubtitle.textContent = "Next round starting...";
+      startBtn.textContent = "NEXT ROUND";
+      overlay.classList.remove("hidden");
+      setTimeout(() => {
+        if (gameState === "roundOver") startRound();
+      }, 1700);
+    }
+  }
+
+  function handleFighterInput(f, controls) {
+    if (f.stunTimer > 0) return;
+
+    const moveSpeed = f.dashTimer > 0 ? 11.5 : 4.9;
+    if (keys[controls.left]) {
+      f.vx = -moveSpeed;
+      f.facing = -1;
+    } else if (keys[controls.right]) {
+      f.vx = moveSpeed;
+      f.facing = 1;
+    } else {
+      f.vx *= f.onGround ? 0.72 : 0.92;
+    }
+
+    if (keys[controls.jump] && f.onGround) {
+      f.vy = -12.8;
+      f.onGround = false;
+      playSound("jump");
+      spawnParticles(f.cx, f.y + f.h, f.color, 6, 3);
+    }
+
+    if (keys[controls.dash] && f.dashCooldown <= 0) {
+      f.dashTimer = 9;
+      f.dashCooldown = 42;
+      f.vx = f.facing * 12;
+      playSound("dash");
+      spawnParticles(f.cx, f.cy, f.color, 8, 4);
+    }
+
+    if (keys[controls.attack] && f.attackCooldown <= 0) {
+      f.attackTimer = 12;
+      f.attackCooldown = 24;
+      f.attackHit = false;
+    }
+
+    if (keys[controls.yank] && f.yankCooldown <= 0) {
+      f.yankCooldown = 48;
+      const other = f === p1 ? p2 : p1;
+      const dx = f.cx - other.cx;
+      const dy = f.cy - other.cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist > 60) {
+        other.vx += (dx / dist) * 10.5;
+        other.vy += (dy / dist) * 6.5 - 2.5;
+        other.stunTimer = 8;
+        playSound("yank");
+        spawnParticles((f.cx + other.cx) / 2, (f.cy + other.cy) / 2, "#ffd166", 10, 4);
+      }
+    }
+  }
+
+  let aiDecisionTimer = 0;
+  function updateAI() {
+    if (p2.stunTimer > 0) return;
+    aiDecisionTimer--;
+
+    const dx = p1.cx - p2.cx;
+    const dy = p1.cy - p2.cy;
+    const dist = Math.hypot(dx, dy);
+
+    p2.facing = dx >= 0 ? 1 : -1;
+
+    if (dist > 68) {
+      p2.vx = p2.facing * 4.3;
+    } else if (dist < 42) {
+      p2.vx = -p2.facing * 3.2;
+    } else {
+      p2.vx *= 0.8;
+    }
+
+    if (dy < -45 && p2.onGround && Math.random() < 0.08) {
+      p2.vy = -12.6;
+      p2.onGround = false;
+      playSound("jump");
+    }
+
+    if (dist < 78 && p2.attackCooldown <= 0 && Math.random() < 0.16) {
+      p2.attackTimer = 12;
+      p2.attackCooldown = 28;
+      p2.attackHit = false;
+    }
+
+    if (dist > 170 && p2.yankCooldown <= 0 && Math.random() < 0.04) {
+      p2.yankCooldown = 65;
+      const d = dist || 1;
+      p1.vx += ((p2.cx - p1.cx) / d) * 9.5;
+      p1.vy += ((p2.cy - p1.cy) / d) * 5.5 - 2;
+      p1.stunTimer = 8;
+      playSound("yank");
+      spawnParticles((p1.cx + p2.cx) / 2, (p1.cy + p2.cy) / 2, "#ffd166", 10, 4);
+    }
+  }
+
+  function updateFighterPhysics(f) {
+    if (f.attackTimer > 0) f.attackTimer--;
+    if (f.attackCooldown > 0) f.attackCooldown--;
+    if (f.dashTimer > 0) f.dashTimer--;
+    if (f.dashCooldown > 0) f.dashCooldown--;
+    if (f.yankCooldown > 0) f.yankCooldown--;
+    if (f.hitFlash > 0) f.hitFlash--;
+    if (f.stunTimer > 0) f.stunTimer--;
+
+    f.vy += GRAVITY;
+    f.x += f.vx;
+    const prevBottom = f.y + f.h;
+    f.y += f.vy;
+    f.onGround = false;
+
+    // Platform collisions (one-way from above)
+    if (f.vy >= 0) {
+      for (const plat of platforms) {
+        if (
+          f.x + f.w > plat.x &&
+          f.x < plat.x + plat.w &&
+          prevBottom <= plat.y + 4 &&
+          f.y + f.h >= plat.y
+        ) {
+          f.y = plat.y - f.h;
+          f.vy = 0;
+          f.onGround = true;
+        }
+      }
+    }
+
+    // Ground collision
+    if (f.y + f.h >= GROUND_Y) {
+      f.y = GROUND_Y - f.h;
+      f.vy = 0;
+      f.onGround = true;
+    }
+
+    // Arena walls
+    if (f.x < 16) {
+      f.x = 16;
+      f.vx = Math.abs(f.vx) * 0.4;
+    } else if (f.x + f.w > W - 16) {
+      f.x = W - 16 - f.w;
+      f.vx = -Math.abs(f.vx) * 0.4;
+    }
+  }
+
+  function applyRopeConstraint() {
+    const dx = p2.cx - p1.cx;
+    const dy = p2.cy - p1.cy;
+    const dist = Math.hypot(dx, dy) || 1;
+
+    if (dist > ROPE_MAX_LEN) {
+      const excess = dist - ROPE_MAX_LEN;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const pull = excess * 0.16;
+
+      p1.vx += nx * pull;
+      p1.vy += ny * pull;
+      p2.vx -= nx * pull;
+      p2.vy -= ny * pull;
+
+      // Positional correction
+      const corr = excess * 0.35;
+      p1.x += nx * corr;
+      p1.y += ny * corr;
+      p2.x -= nx * corr;
+      p2.y -= ny * corr;
+    }
+
+    // Update Verlet rope visual nodes
+    for (let i = 1; i < ROPE_SEGMENTS; i++) {
+      const n = ropeNodes[i];
+      const vx = (n.x - n.oldX) * 0.9;
+      const vy = (n.y - n.oldY) * 0.9;
+      n.oldX = n.x;
+      n.oldY = n.y;
+      n.x += vx;
+      n.y += vy + 0.45;
+    }
+
+    const segLen = ROPE_MAX_LEN / ROPE_SEGMENTS;
+    for (let iter = 0; iter < 5; iter++) {
+      ropeNodes[0].x = p1.cx;
+      ropeNodes[0].y = p1.cy;
+      ropeNodes[ROPE_SEGMENTS].x = p2.cx;
+      ropeNodes[ROPE_SEGMENTS].y = p2.cy;
+
+      for (let i = 0; i < ROPE_SEGMENTS; i++) {
+        const a = ropeNodes[i];
+        const b = ropeNodes[i + 1];
+        const rx = b.x - a.x;
+        const ry = b.y - a.y;
+        const d = Math.hypot(rx, ry) || 1;
+        const diff = (d - segLen) / d;
+        if (i !== 0) {
+          a.x += rx * diff * 0.5;
+          a.y += ry * diff * 0.5;
+        }
+        if (i + 1 !== ROPE_SEGMENTS) {
+          b.x -= rx * diff * 0.5;
+          b.y -= ry * diff * 0.5;
+        }
+      }
+    }
+  }
+
+  function checkAttackHit(attacker, defender) {
+    if (attacker.attackTimer <= 0 || attacker.attackHit) return;
+    const reach = 42;
+    const hitX = attacker.facing === 1 ? attacker.x + attacker.w : attacker.x - reach;
+    const hitY = attacker.y + 8;
+    const hitW = reach;
+    const hitH = 36;
+
+    if (
+      hitX < defender.x + defender.w &&
+      hitX + hitW > defender.x &&
+      hitY < defender.y + defender.h &&
+      hitY + hitH > defender.y
+    ) {
+      attacker.attackHit = true;
+      const dmg = attacker.dashTimer > 0 ? 16 : 11;
+      defender.hp = Math.max(0, defender.hp - dmg);
+      defender.vx = attacker.facing * 9.5;
+      defender.vy = -5.5;
+      defender.hitFlash = 10;
+      defender.stunTimer = 10;
+      hitStop = 3;
+      triggerShake(6, 10);
+      playSound("hit");
+      spawnParticles(defender.cx, defender.cy, "#ffd166", 14, 6);
+      updateHUD();
+
+      if (defender.hp <= 0) {
+        endRound(attacker);
+      }
+    }
+  }
+
+  function update(dt) {
+    if (gameState !== "playing") return;
+    if (hitStop > 0) {
+      hitStop--;
+      return;
+    }
+
+    roundTimer -= dt;
+    if (roundTimer <= 0) {
+      roundTimer = 0;
+      updateHUD();
+      if (p1.hp > p2.hp) endRound(p1);
+      else if (p2.hp > p1.hp) endRound(p2);
+      else endRound(null);
+      return;
+    }
+    timerEl.textContent = Math.ceil(roundTimer);
+
+    handleFighterInput(p1, {
+      left: "KeyA",
+      right: "KeyD",
+      jump: "KeyW",
+      yank: "KeyS",
+      attack: "KeyF",
+      dash: "KeyE"
+    });
+
+    if (isAI) {
+      updateAI();
+    } else {
+      handleFighterInput(p2, {
+        left: "ArrowLeft",
+        right: "ArrowRight",
+        jump: "ArrowUp",
+        yank: "ArrowDown",
+        attack: "KeyK",
+        dash: "KeyL"
+      });
+    }
+
+    // Space also triggers P1 attack for convenience
+    if (keys["Space"] && p1.attackCooldown <= 0 && p1.stunTimer <= 0) {
+      p1.attackTimer = 12;
+      p1.attackCooldown = 24;
+      p1.attackHit = false;
+    }
+    if (keys["Enter"] && !isAI && p2.attackCooldown <= 0 && p2.stunTimer <= 0) {
+      p2.attackTimer = 12;
+      p2.attackCooldown = 24;
+      p2.attackHit = false;
+    }
+
+    updateFighterPhysics(p1);
+    updateFighterPhysics(p2);
+    applyRopeConstraint();
+
+    checkAttackHit(p1, p2);
+    checkAttackHit(p2, p1);
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.15;
+      p.life--;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function drawArena() {
+    // Background grid
+    ctx.strokeStyle = "rgba(50, 68, 110, 0.22)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 50) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 50) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // Platforms
+    for (const plat of platforms) {
+      ctx.fillStyle = "#1b2540";
+      ctx.strokeStyle = "#3a4d7c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(plat.x, plat.y, plat.w, plat.h, 6);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Floor
+    ctx.fillStyle = "#131b2e";
+    ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+    ctx.strokeStyle = "#3e548a";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, GROUND_Y);
+    ctx.lineTo(W, GROUND_Y);
+    ctx.stroke();
+  }
+
+  function drawRope() {
+    const dist = Math.hypot(p2.cx - p1.cx, p2.cy - p1.cy);
+    const tension = Math.min(1, dist / ROPE_MAX_LEN);
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = tension > 0.9 ? "#ffd166" : "#9fb2de";
+    ctx.shadowColor = tension > 0.9 ? "#ffd166" : "rgba(159, 178, 222, 0.4)";
+    ctx.shadowBlur = tension > 0.9 ? 12 : 4;
+
+    ctx.beginPath();
+    ctx.moveTo(ropeNodes[0].x, ropeNodes[0].y);
+    for (let i = 1; i < ropeNodes.length; i++) {
+      ctx.lineTo(ropeNodes[i].x, ropeNodes[i].y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawFighter(f) {
+    ctx.save();
+    const drawColor = f.hitFlash > 0 ? "#ffffff" : f.color;
+    ctx.shadowColor = f.glow;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = drawColor;
+
+    // Body
+    ctx.beginPath();
+    ctx.roundRect(f.x, f.y, f.w, f.h, 8);
+    ctx.fill();
+
+    // Headband / visor
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#0b0e17";
+    const eyeX = f.facing === 1 ? f.x + 18 : f.x + 4;
+    ctx.fillRect(eyeX, f.y + 11, 12, 6);
+
+    // Attack slash arc
+    if (f.attackTimer > 0) {
+      ctx.fillStyle = "rgba(255, 209, 102, 0.85)";
+      const slashX = f.facing === 1 ? f.x + f.w : f.x - 36;
+      ctx.beginPath();
+      ctx.roundRect(slashX, f.y + 12, 36, 22, 6);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.save();
+    if (shakeTime > 0) {
+      shakeTime--;
+      const sx = (Math.random() - 0.5) * shakeIntensity;
+      const sy = (Math.random() - 0.5) * shakeIntensity;
+      ctx.translate(sx, sy);
+    }
+
+    ctx.clearRect(0, 0, W, H);
+    drawArena();
+    drawRope();
+    drawFighter(p1);
+    drawFighter(p2);
+
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function loop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0);
+    lastTime = timestamp;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  window.addEventListener("keydown", (e) => {
+    keys[e.code] = true;
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+      e.preventDefault();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys[e.code] = false;
+  });
+
+  startBtn.addEventListener("click", () => {
+    if (gameState === "menu" || gameState === "matchOver") startMatch();
+    else if (gameState === "roundOver") startRound();
+  });
+
+  modeBtn.addEventListener("click", () => {
+    isAI = !isAI;
+    modeBtn.textContent = isAI ? "1P vs AI" : "2P Local";
+    p2LabelEl.textContent = isAI ? "CPU: COBALT" : "P2: COBALT";
+    startMatch();
+  });
+
+  muteBtn.addEventListener("click", () => {
+    isMuted = !isMuted;
+    muteBtn.textContent = isMuted ? "SFX: OFF" : "SFX: ON";
+  });
+
+  initRope();
+  updateHUD();
+  requestAnimationFrame(loop);
+})();

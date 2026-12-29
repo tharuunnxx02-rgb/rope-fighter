@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rope Fighter</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud">
+      <div class="fighter-hud p1">
+        <div class="fighter-name">
+          <span class="dot p1-dot"></span>
+          <span>P1: CRIMSON</span>
+          <span class="rounds" id="p1-rounds">●●○</span>
+        </div>
+        <div class="health-bar-wrap">
+          <div class="health-bar p1-bar" id="p1-health"></div>
+        </div>
+      </div>
+
+      <div class="center-hud">
+        <div class="title-badge">ROPE FIGHTER</div>
+        <div class="timer" id="round-timer">60</div>
+        <div class="hud-actions">
+          <button id="mode-btn" class="hud-btn" title="Toggle 1P vs AI / 2P Local">1P vs AI</button>
+          <button id="mute-btn" class="hud-btn" title="Toggle Sound">SFX: ON</button>
+        </div>
+      </div>
+
+      <div class="fighter-hud p2">
+        <div class="fighter-name">
+          <span class="rounds" id="p2-rounds">○○○</span>
+          <span id="p2-label">CPU: COBALT</span>
+          <span class="dot p2-dot"></span>
+        </div>
+        <div class="health-bar-wrap">
+          <div class="health-bar p2-bar" id="p2-health"></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="canvas-wrap">
+      <canvas id="gameCanvas" width="1000" height="540"></canvas>
+
+      <div class="overlay" id="overlay">
+        <div class="overlay-card">
+          <h1 id="overlay-title">ROPE FIGHTER</h1>
+          <p id="overlay-subtitle">Tethered together. Yank, swing, and strike to knock out your rival!</p>
+          <div class="controls-grid">
+            <div class="control-box p1-box">
+              <h3>Player 1 (Crimson)</h3>
+              <ul>
+                <li><kbd>A</kbd> <kbd>D</kbd> Move</li>
+                <li><kbd>W</kbd> Jump</li>
+                <li><kbd>S</kbd> Yank Rope</li>
+                <li><kbd>F</kbd> or <kbd>Space</kbd> Attack</li>
+                <li><kbd>E</kbd> Dash</li>
+              </ul>
+            </div>
+            <div class="control-box p2-box">
+              <h3>Player 2 (Cobalt)</h3>
+              <ul>
+                <li><kbd>←</kbd> <kbd>→</kbd> Move</li>
+                <li><kbd>↑</kbd> Jump</li>
+                <li><kbd>↓</kbd> Yank Rope</li>
+                <li><kbd>K</kbd> or <kbd>Enter</kbd> Attack</li>
+                <li><kbd>L</kbd> Dash</li>
+              </ul>
+            </div>
+          </div>
+          <div class="overlay-buttons">
+            <button id="start-btn" class="primary-btn">START FIGHT</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
