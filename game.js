@@ -255,7 +255,8 @@
       f.vx *= f.onGround ? 0.72 : 0.92;
     }
 
-    if (keys[controls.jump] && f.onGround) {
+    const jumpPressed = keys[controls.jump] || (controls.altJump && keys[controls.altJump]);
+    if (jumpPressed && f.onGround) {
       f.vy = -12.8;
       f.onGround = false;
       playSound("jump");
@@ -502,6 +503,7 @@
       altLeft: isAI ? "ArrowLeft" : null,
       altRight: isAI ? "ArrowRight" : null,
       jump: "KeyW",
+      altJump: "Space",
       yank: "KeyS",
       attack: "KeyF",
       dash: "KeyE"
@@ -520,12 +522,6 @@
       });
     }
 
-    // Space also triggers P1 attack for convenience
-    if (keys["Space"] && p1.attackCooldown <= 0 && p1.stunTimer <= 0) {
-      p1.attackTimer = 12;
-      p1.attackCooldown = 24;
-      p1.attackHit = false;
-    }
     if (keys["Enter"] && !isAI && p2.attackCooldown <= 0 && p2.stunTimer <= 0) {
       p2.attackTimer = 12;
       p2.attackCooldown = 24;
