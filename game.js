@@ -15,6 +15,7 @@
   const overlaySubtitle = document.getElementById("overlay-subtitle");
   const startBtn = document.getElementById("start-btn");
   const hudStartBtn = document.getElementById("hud-start-btn");
+  const tutorialBtn = document.getElementById("tutorial-btn");
   const modeBtn = document.getElementById("mode-btn");
   const muteBtn = document.getElementById("mute-btn");
 
@@ -34,6 +35,7 @@
   let shakeIntensity = 0;
   let hitStop = 0;
   let activeAnchor = null;
+  let tutorialStep = 0; // 0 = off, 1 = grapple challenge, 2 = activate target, 3 = complete
 
   const keys = {};
   const particles = [];
@@ -216,7 +218,15 @@
     updateHUD();
   }
 
+  function startTutorial() {
+    tutorialStep = 1;
+    p1.rounds = 0;
+    p2.rounds = 0;
+    startRound();
+  }
+
   function startMatch() {
+    tutorialStep = 0;
     p1.rounds = 0;
     p2.rounds = 0;
     startRound();
@@ -621,6 +631,16 @@
         a.activeTimer--;
         if (a.activeTimer === 0) a.activated = false;
       }
+      if (tutorialStep === 2 && a.activated) {
+        tutorialStep = 3;
+        setTimeout(() => {
+          if (tutorialStep === 3) startMatch();
+        }, 1600);
+      }
+    }
+
+    if (tutorialStep === 1 && activeAnchor) {
+      tutorialStep = 2;
     }
   }
 
@@ -869,6 +889,29 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    if (tutorialStep > 0) {
+      const msg =
+        tutorialStep === 1
+          ? "TUTORIAL 1/2: Hold MOUSE BUTTON to grapple to an anchor!"
+          : tutorialStep === 2
+          ? "TUTORIAL 2/2: Press F near a glowing target to activate it!"
+          : "TUTORIAL COMPLETE! Starting Match...";
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 14, 23, 0.82)";
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 270, 18, 540, 38, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffd166";
+      ctx.font = "bold 15px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(msg, W / 2, 42);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -929,6 +972,10 @@
 
   startBtn.addEventListener("click", startGameLevel);
   hudStartBtn.addEventListener("click", startGameLevel);
+  tutorialBtn.addEventListener("click", () => {
+    startTutorial();
+    canvas.focus?.();
+  });
 
   modeBtn.addEventListener("click", () => {
     isAI = !isAI;
