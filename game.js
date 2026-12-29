@@ -260,6 +260,7 @@
     p1.reset(1);
     p2.reset(-1);
     initRope();
+    activeAnchor = null;
     roundTimer = 60;
     holdTimer = 0;
     particles.length = 0;
@@ -284,25 +285,68 @@
     startRound();
   }
 
+  function loadArena(num) {
+    currentArena = num;
+    platforms = arenaConfigs[num].platforms;
+    hazards = arenaConfigs[num].hazards;
+    anchors = arenaConfigs[num].anchors;
+    movingObstacles = arenaConfigs[num].movingObstacles;
+    timedBarriers = arenaConfigs[num].timedBarriers;
+    for (const a of anchors) {
+      a.activated = false;
+      a.activeTimer = 0;
+      a.scored = false;
+    }
+    arenaBtn.textContent = `Arena ${currentArena}`;
+  }
+
+  function advanceToLevel2() {
+    gameState = "roundOver";
+    playSound("ko");
+    overlayTitle.textContent = "LEVEL 1 CLEAR!";
+    overlaySubtitle.textContent = "Advancing to Arena 2: Hold 2 targets for 3s to win!";
+    startBtn.textContent = "START LEVEL 2";
+    overlay.classList.remove("hidden");
+    setTimeout(() => {
+      if (gameState === "roundOver") {
+        loadArena(2);
+        startRound();
+      }
+    }, 1800);
+  }
+
   function endRound(winner) {
     if (gameState !== "playing") return;
     gameState = "roundOver";
     playSound("ko");
     triggerShake(10, 22);
 
-    if (winner === p1) p1.rounds++;
-    else if (winner === p2) p2.rounds++;
-    updateHUD();
+    if (winner === p1) {
+      p1.rounds++;
+      updateHUD();
+      if (currentArena === 1) {
+        advanceToLevel2();
+        return;
+      }
+    } else if (winner === p2) {
+      p2.rounds++;
+      updateHUD();
+    }
 
-    if (p1.rounds >= 3 || p2.rounds >= 3) {
+    if (winner === p2 || p1.hearts <= 0 || p1.hp <= 0) {
       gameState = "matchOver";
-      const winName = p1.rounds >= 3 ? "PLAYER 1 WINS!" : isAI ? "CPU WINS!" : "PLAYER 2 WINS!";
-      overlayTitle.textContent = winName;
-      overlaySubtitle.textContent = "Press the button below to run it back.";
+      overlayTitle.textContent = "YOU LOSE!";
+      overlaySubtitle.textContent = `Defeated in Arena ${currentArena}. Final Score: ${score}`;
+      startBtn.textContent = "TRY AGAIN";
+      overlay.classList.remove("hidden");
+    } else if (p1.rounds >= 3) {
+      gameState = "matchOver";
+      overlayTitle.textContent = "FINAL VICTORY!";
+      overlaySubtitle.textContent = `You conquered Rope Fighter! Final Score: ${score}`;
       startBtn.textContent = "PLAY AGAIN";
       overlay.classList.remove("hidden");
     } else {
-      overlayTitle.textContent = winner === p1 ? "P1 TAKES THE ROUND!" : winner === p2 ? (isAI ? "CPU TAKES THE ROUND!" : "P2 TAKES THE ROUND!") : "TIME UP!";
+      overlayTitle.textContent = "ROUND COMPLETE!";
       overlaySubtitle.textContent = "Next round starting...";
       startBtn.textContent = "NEXT ROUND";
       overlay.classList.remove("hidden");
@@ -722,8 +766,8 @@
         if (holdTimer >= HOLD_REQUIRED) {
           gameState = "matchOver";
           playSound("ko");
-          overlayTitle.textContent = "LEVEL 2 COMPLETE!";
-          overlaySubtitle.textContent = `Targets held for 3s! Final Score: ${score}`;
+          overlayTitle.textContent = "FINAL VICTORY!";
+          overlaySubtitle.textContent = `You conquered both arenas! Final Score: ${score}`;
           startBtn.textContent = "PLAY AGAIN";
           overlay.classList.remove("hidden");
         }
@@ -1143,13 +1187,7 @@
   });
 
   arenaBtn.addEventListener("click", () => {
-    currentArena = currentArena === 1 ? 2 : 1;
-    platforms = arenaConfigs[currentArena].platforms;
-    hazards = arenaConfigs[currentArena].hazards;
-    anchors = arenaConfigs[currentArena].anchors;
-    movingObstacles = arenaConfigs[currentArena].movingObstacles;
-    timedBarriers = arenaConfigs[currentArena].timedBarriers;
-    arenaBtn.textContent = `Arena ${currentArena}`;
+    loadArena(currentArena === 1 ? 2 : 1);
     startMatch();
   });
 
