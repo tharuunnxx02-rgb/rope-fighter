@@ -49,6 +49,7 @@
   const keys = {};
   const particles = [];
   const pulseRings = [];
+  const floatingTexts = [];
 
   const arenaConfigs = {
     1: {
@@ -479,6 +480,7 @@
             if (!a.scored) {
               a.scored = true;
               score += 100;
+              floatingTexts.push({ x: a.x, y: a.y - 12, text: "+100", life: 40, color: "#ffd166" });
               updateHUD();
             }
             spawnParticles(a.x, a.y, a.color, 12, 5);
@@ -811,6 +813,13 @@
       if (r.life <= 0) pulseRings.splice(i, 1);
     }
 
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 0.7;
+      ft.life--;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+
     for (const a of anchors) {
       if (a.activeTimer > 0) {
         a.activeTimer--;
@@ -1131,6 +1140,16 @@
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.fill();
     }
+    for (const ft of floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ft.life / 40);
+      ctx.fillStyle = ft.color;
+      ctx.font = "bold 14px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
     ctx.globalAlpha = 1;
 
     if (currentArena === 2 && gameState === "playing") {
